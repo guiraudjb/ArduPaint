@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Éditeur de Transfert Laser & Vernis Colle</title>
+
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="fonts/fonts.css">
+    <link rel="stylesheet" href="css/style.css">
+
+    <script src="opencv.js" type="text/javascript"></script>
+    <script src="imagetracer_v1.2.6.js" type="text/javascript"></script>
+</head>
+<body>
+
+    <aside>
+        <h1>Éditeur Laser & Transfert</h1>
+
+        <div class="control-group">
+            <h2>1. Document (300 DPI)</h2>
+            <div class="row">
+                <div><label>Largeur (cm)</label><input type="number" id="doc-w" value="10" min="1" step="0.1"></div>
+                <div><label>Hauteur (cm)</label><input type="number" id="doc-h" value="10" min="1" step="0.1"></div>
+            </div>
+            <label>Forme</label>
+            <select id="doc-shape">
+                <option value="rect">Rectangle / Carré</option>
+                <option value="round">Rond (Masque)</option>
+            </select>
+            <button id="btn-update-doc">Mettre à jour le document</button>
+        </div>
+
+        <div class="control-group">
+            <h2>2. Ajouter un Élément</h2>
+            <button id="btn-add-text" class="secondary">Ajouter Texte</button>
+            <input type="file" id="file-image" accept="image/*" style="display:none;">
+            <button id="btn-add-image" class="secondary" onclick="document.getElementById('file-image').click()">Importer Image</button>
+        </div>
+
+        <div class="control-group" id="props-panel" style="display: none;">
+            <h2>3. Propriétés (Sélection)</h2>
+
+            <div id="props-text" style="display: none;">
+                <label>Texte</label><input type="text" id="prop-text-val">
+                <label>Police</label>
+                <div class="custom-select" id="custom-font-select">
+                    <div class="select-selected" id="font-select-display">Montserrat</div>
+                    <div class="select-items" id="font-select-options"></div>
+                </div>
+                <input type="hidden" id="prop-text-font" value="Montserrat">
+                <div class="row">
+                    <div><label>Taille (px)</label><input type="number" id="prop-text-size" min="10" max="1000" step="1"></div>
+                    <div><label>Couleur</label><input type="color" id="prop-text-color" value="#000000"></div>
+                </div>
+                <div class="row">
+                    <div><label>Align. Horizontal</label><select id="prop-text-align"><option value="left">Gauche</option><option value="center">Centré</option><option value="right">Droite</option></select></div>
+                    <div><label>Align. Vertical</label><select id="prop-text-baseline"><option value="top">Haut</option><option value="middle">Milieu</option><option value="bottom">Bas</option></select></div>
+                </div>
+            </div>
+
+            <div id="props-image" style="display: none;">
+                <label>Luminosité <span id="val-img-brightness" class="val-display">100</span>%</label>
+                <input type="range" id="prop-img-brightness" min="0" max="200" step="1" value="100">
+                <label>Contraste <span id="val-img-contrast" class="val-display">100</span>%</label>
+                <input type="range" id="prop-img-contrast" min="0" max="200" step="1" value="100">
+                <hr style="border:0; border-top:1px solid var(--border); margin:12px 0 10px;">
+                <label style="color:var(--accent); font-weight:bold;">Filtres de Traitement</label>
+                <p style="font-size:0.75rem; color:#aaa; margin-bottom:10px;">Transforme l'image pour optimiser l'impression et le transfert.</p>
+
+                <button id="btn-filter-opencv" class="secondary small-btn filter-btn" data-filter="opencv">1. Tracé Technique (OpenCV)</button>
+                <div id="settings-opencv" class="filter-settings">
+                    <label>Taille d'analyse <span id="val-cv-block" class="val-display">9</span></label>
+                    <input type="range" id="cv-blocksize" min="3" max="51" step="2" value="9" class="live-setting">
+                    <label>Sensibilité / Nettoyage <span id="val-cv-c" class="val-display">5</span></label>
+                    <input type="range" id="cv-c" min="-10" max="25" step="1" value="5" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="opencv" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                </div>
+
+                <button id="btn-filter-tracer" class="secondary small-btn filter-btn" data-filter="tracer">2. Vectorisation (ImageTracer)</button>
+                <div id="settings-tracer" class="filter-settings">
+                    <label>Mode</label>
+                    <select id="tr-mode" class="live-setting">
+                        <option value="bw">Monochrome (Contours)</option>
+                        <option value="color">Couleurs (Broderie pleine)</option>
+                    </select>
+                    <div id="tr-color-opts" style="display:none">
+                        <label>Nombre de couleurs <span id="val-tr-colors" class="val-display">6</span></label>
+                        <input type="range" id="tr-colors" min="2" max="16" step="1" value="6" class="live-setting">
+                    </div>
+                    <label>Ignorer le bruit (px) <span id="val-tr-omit" class="val-display">16</span></label>
+                    <input type="range" id="tr-omit" min="0" max="60" step="1" value="16" class="live-setting">
+                    <label>Simplification des chemins <span id="val-tr-simple" class="val-display">1</span></label>
+                    <input type="range" id="tr-simple" min="0" max="5" step="0.5" value="1" class="live-setting">
+                    <label>Lissage préalable <span id="val-tr-blur" class="val-display">0</span></label>
+                    <input type="range" id="tr-blur" min="0" max="5" step="1" value="0" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="tracer" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                    <div id="tracer-preview-panel" style="display:none; margin-top:12px;">
+                        <div style="font-size:0.75rem; color:#aaa; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center;">
+                            <span>Aperçu SVG</span>
+                            <span id="tracer-preview-spinner" style="display:none; color:var(--accent);">⏳ Calcul…</span>
+                        </div>
+                        <div style="background:repeating-conic-gradient(#888 0% 25%,#555 0% 50%) 0 0/14px 14px; border-radius:4px; overflow:hidden; display:flex; justify-content:center; align-items:center; min-height:60px; padding:4px;">
+                            <img id="tracer-preview-img" style="max-width:100%; max-height:220px; display:block; image-rendering:crisp-edges;">
+                        </div>
+                        <div id="tracer-preview-stats" style="font-size:0.72rem; color:#888; margin-top:6px; line-height:1.6;"></div>
+                        <div id="tracer-color-swatches" style="display:none; margin-top:10px;">
+                            <div style="font-size:0.75rem; color:#aaa; margin-bottom:6px;">Palette des fils</div>
+                            <div id="tracer-swatches-row" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="btn-filter-pencil" class="secondary small-btn filter-btn" data-filter="pencil">3. Croquis Crayon (Pro)</button>
+                <div id="settings-pencil" class="filter-settings">
+                    <label>Estompage (Volume) <span id="val-pn-blur" class="val-display">51</span></label>
+                    <input type="range" id="pn-blur" min="3" max="151" step="2" value="51" class="live-setting">
+                    <label>Pression du graphite <span id="val-pn-cont" class="val-display">1.2</span></label>
+                    <input type="range" id="pn-cont" min="0.5" max="2.0" step="0.1" value="1.2" class="live-setting">
+                    <label>Pointe du crayon <span id="val-pn-edge" class="val-display">0.4</span></label>
+                    <input type="range" id="pn-edge" min="0" max="1" step="0.1" value="0.4" class="live-setting">
+                    <label>Grain du papier <span id="val-pn-grain" class="val-display">30</span></label>
+                    <input type="range" id="pn-grain" min="0" max="100" step="5" value="30" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="pencil" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                </div>
+
+                <button id="btn-filter-halftone" class="secondary small-btn filter-btn" data-filter="halftone">4. Manga Pro (Screentone)</button>
+                <div id="settings-halftone" class="filter-settings">
+                    <label>Taille de la trame <span id="val-hf-size" class="val-display">6</span></label>
+                    <input type="range" id="hf-size" min="2" max="20" step="1" value="6" class="live-setting">
+                    <label>Seuil d'ombre <span id="val-hf-shadow" class="val-display">60</span></label>
+                    <input type="range" id="hf-shadow" min="0" max="150" step="1" value="60" class="live-setting">
+                    <label>Seuil de lumière <span id="val-hf-highlight" class="val-display">200</span></label>
+                    <input type="range" id="hf-highlight" min="100" max="255" step="1" value="200" class="live-setting">
+                    <label>Détails des contours <span id="val-hf-line" class="val-display">9</span></label>
+                    <input type="range" id="hf-line" min="3" max="31" step="2" value="9" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="halftone" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                </div>
+
+                <button id="btn-filter-comic" class="secondary small-btn filter-btn" data-filter="comic">5. Bande Dessinée (Pro)</button>
+                <div id="settings-comic" class="filter-settings">
+                    <label>Mode de Rendu</label>
+                    <select id="cm-mode" class="live-setting">
+                        <option value="color" selected>Couleur (Franco-Belge)</option>
+                        <option value="bw">Noir &amp; Blanc (Indé)</option>
+                    </select>
+                    <label>Densité d'encrage <span id="val-cm-ink" class="val-display">80</span></label>
+                    <input type="range" id="cm-ink" min="0" max="200" step="1" value="80" class="live-setting">
+                    <label>Niveaux de couleurs <span id="val-cm-levels" class="val-display">5</span></label>
+                    <input type="range" id="cm-levels" min="2" max="12" step="1" value="5" class="live-setting">
+                    <label>Lissage des traits <span id="val-cm-edge" class="val-display">5</span></label>
+                    <input type="range" id="cm-edge" min="1" max="15" step="2" value="5" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="comic" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                </div>
+
+                <button id="btn-filter-hatching" class="secondary small-btn filter-btn" data-filter="hatching">6. Gravure (Eau-forte)</button>
+                <div id="settings-hatching" class="filter-settings">
+                    <label>Espacement des traits <span id="val-ht-space" class="val-display">4</span></label>
+                    <input type="range" id="ht-space" min="2" max="15" step="1" value="4" class="live-setting">
+                    <label>Épaisseur de plume <span id="val-ht-thick" class="val-display">1</span></label>
+                    <input type="range" id="ht-thick" min="0.5" max="3" step="0.5" value="1" class="live-setting">
+                    <label>Aspect Fait-main <span id="val-ht-rough" class="val-display">0.5</span></label>
+                    <input type="range" id="ht-rough" min="0" max="2" step="0.1" value="0.5" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="hatching" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                </div>
+
+                <button id="btn-filter-popart" class="secondary small-btn filter-btn" data-filter="popart">7. Pop-Art (Pro)</button>
+                <div id="settings-popart" class="filter-settings">
+                    <label>Style &amp; Palette</label>
+                    <select id="pa-palette" class="live-setting">
+                        <option value="0">Andy Warhol (CMJN)</option>
+                        <option value="1">Roy Lichtenstein (Points Ben-Day)</option>
+                        <option value="2">Synthwave (Néon 80s)</option>
+                        <option value="3">Hope (Affiche Obama)</option>
+                    </select>
+                    <label>Lissage (Sérigraphie) <span id="val-pa-smooth" class="val-display">5</span></label>
+                    <input type="range" id="pa-smooth" min="1" max="21" step="2" value="5" class="live-setting">
+                    <label>Taille Points Ben-Day <span id="val-pa-dots" class="val-display">3</span></label>
+                    <input type="range" id="pa-dots" min="2" max="10" step="1" value="3" class="live-setting">
+                    <label>Seuil d'ombre (Encre) <span id="val-pa-shadow" class="val-display">60</span></label>
+                    <input type="range" id="pa-shadow" min="20" max="150" step="1" value="60" class="live-setting">
+                    <button class="secondary small-btn btn-reset-defaults" data-target="popart" style="margin-top:5px; background:#444; border:1px solid #555;">↺ Rétablir</button>
+                </div>
+
+                <button id="btn-filter-reset" style="background:#dc3545; margin-top: 15px;">Désactiver le filtre</button>
+
+                <div id="filter-preview-panel" style="display:none; margin-top:14px; border-top:1px solid var(--border); padding-top:12px;">
+                    <div style="font-size:0.75rem; color:#aaa; margin-bottom:6px;">Aperçu impression (N&amp;B)</div>
+                    <div style="background:#fff; border-radius:4px; overflow:hidden; display:flex; justify-content:center; align-items:center; min-height:40px;">
+                        <img id="filter-preview-img" style="max-width:100%; max-height:200px; display:block; filter:grayscale(100%) contrast(1.05);">
+                    </div>
+                </div>
+            </div>
+
+            <hr style="border:0; border-top:1px solid var(--border); margin:15px 0;">
+            <div class="row">
+                <button id="btn-layer-up" class="secondary" title="Avancer">▲ Calque</button>
+                <button id="btn-layer-down" class="secondary" title="Reculer">▼ Calque</button>
+            </div>
+            <button id="btn-delete" style="background:#dc3545;">Supprimer l'élément</button>
+        </div>
+
+        <div class="control-group">
+            <h2>4. Exportation</h2>
+            <label class="checkbox-group"><input type="checkbox" id="export-mirror" checked> Effet Miroir (Transfert)</label>
+            <button id="btn-export">Télécharger HD (PNG)</button>
+            <button id="btn-export-svg" class="secondary">Exporter (SVG pour Broderie)</button>
+        </div>
+    </aside>
+
+    <main><div id="canvas-container"><canvas id="stage"></canvas></div></main>
+
+    <script src="js/state.js"></script>
+    <script src="js/filter-opencv.js"></script>
+    <script src="js/filter-tracer.js"></script>
+    <script src="js/filter-pencil.js"></script>
+    <script src="js/filter-halftone.js"></script>
+    <script src="js/filter-comic.js"></script>
+    <script src="js/filter-hatching.js"></script>
+    <script src="js/filter-popart.js"></script>
+    <script src="js/preview.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/filters.js"></script>
+    <script src="js/export.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
